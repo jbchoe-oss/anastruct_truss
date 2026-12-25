@@ -1,0 +1,60 @@
+﻿<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>40 m 프랫 트러스</title>
+<style>body{margin:4% auto;padding:0 3%;max-width:1120px;background:#f1f5f8;color:#18334b;font:15px/1.65 'Malgun Gothic',sans-serif}section,article{background:white;border:1px solid #d6e1eb;border-radius:14px;padding:18px;margin:14px 0}h1{margin:4px 0}b{color:#047773}input,button{padding:9px;border:1px solid #bacbd8;border-radius:7px;width:65px;font:inherit}button{width:auto;background:#124765;color:white;cursor:pointer}header,aside{display:flex;gap:15px;flex-wrap:wrap;align-items:center}article{flex:1;margin:0;min-width:135px}strong{display:block;font-size:21px}svg,table{width:100%}text{font:15px sans-serif;fill:#17344d;text-anchor:middle}td,th{text-align:right;padding:6px;border-bottom:1px solid #e0e7ee;font-variant-numeric:tabular-nums}summary{cursor:pointer;font-weight:bold}small{color:#526980}</style>
+<b>STRUCTURES　/　01　　2D TRUSS</b><h1>40 m 프랫 트러스</h1>8패널 × 5 m　 ·　 높이 5 m　 ·　 18절점 / 33부재
+<section><header><label>P₁ (kN) <input id=a type=number min=0 step=any value=100></label><label>P₂ (kN) <input id=b type=number min=0 step=any value=100></label><label>q (kN/m) <input id=c type=number min=0 step=any value=10></label><button onclick="save()">모델 JSON 저장</button></header>
+<svg id=plot viewBox="0 0 1000 340"></svg>
+<header><b style="color:#136ac2">━ 인장</b><b style="color:#df6040">━ 압축</b>━ 무력부재<label><input style="width:auto" id=d type=checkbox>변형도 (최대 1 m로 확대)</label><small>부재에 마우스를 올리면 축력이 표시됩니다.</small></header></section>
+<aside id=stats></aside><section><b>JIS G 3192　 /　 H형강</b><p>상·하현재　H-300×300×10×15　 A = 118.5 cm²<br>수직·사재　H-294×200×8×12　 A = 71.05 cm²</p>
+핀 접합 · 좌측 핀 / 우측 수평 이동 롤러 · E = 200 GPa · 자중 제외<br>상현재의 등분포하중을 패널 양단에 절반씩 전달합니다. 국부 휨, 좌굴 및 접합부 강도는 검토하지 않습니다. 
+<a href="https://www.shapes.nipponsteel.com/product/spec-standard/">단면표</a></section>
+<section><details open><summary>부재 축력　+ 인장 / − 압축</summary><table id=forces></table></details></section>
+<section><details><summary>절점 하중 및 변위　+X 오른쪽 / +Y 위쪽</summary><table id=nodes></table></details></section>
+<script>
+const el=id=>document.getElementById(id), pts=Array.from({length:18},(_,i)=>[i%9*5,i<9?0:5]), bars=[]
+for(let i=0;i<8;i++) for(let j of [0,9]) bars.push([i+j,i+j+1,j?'상현재':'하현재',118.5])
+for(let i=0;i<9;i++)bars.push([i,i+9,'수직재',71.05])
+for(let i=0;i<8;i++)bars.push(i<4?[i+9,i+1,'사재',71.05]:[i,i+10,'사재',71.05])
+let model
+function run(P,R,q,def=false){
+const F=Array(36).fill(0),K=F.map(()=>F.slice())
+for(let i=0;i<9;i++)F[19+2*i]=-q*(i==0||i==8?2.5:5)-(i==2?P:i==6?R:0)
+const rows=bars.map(([i,j,t,A])=>{
+let x=pts[j][0]-pts[i][0],y=pts[j][1]-pts[i][1],L=Math.hypot(x,y),k=20000*A/L,h=[-x/L,-y/L,x/L,y/L],m=[2*i,2*i+1,2*j,2*j+1]
+m.forEach((r,u)=>m.forEach((s,v)=>K[r][s]+=k*h[u]*h[v]))
+return {i,j,t,A,L,k,h,m}})
+let B=K.map((row,i)=>[...row,F[i]])
+for(let i of [0,1,17]){B[i].fill(0);B[i][i]=1}
+for(let i=0;i<36;i++){
+let z=B[i][i];if(Math.abs(z)<1e-9)throw Error('unstable')
+for(let j=i;j<=36;j++)B[i][j]/=z
+for(let r=0;r<36;r++)if(r!=i){let w=B[r][i];for(let j=i;j<=36;j++)B[r][j]-=w*B[i][j]}}
+const U=B.map(r=>r[36]),sum=v=>v.reduce((a,b)=>a+b,0),re=K.map((r,i)=>sum(r.map((v,j)=>v*U[j]))-F[i])
+let N=rows.map(({k,h,m})=>k*sum(m.map((r,i)=>h[i]*U[r])))
+let err=Math.max(...re.map((v,i)=>Math.abs(v-(i==1?P*.75+R*.25+20*q:i==17?P*.25+R*.75+20*q:0))))
+if(err>1e-6)throw Error('equilibrium')
+model={units:'kN, m, cm2',E_kN_m2:2e8,points:pts,bars,indexBase:0,fixedDOF:[0,1,17],loads:{P,R,q},F,U,N,re}
+let X=i=>100+20*pts[i][0],Y=i=>220-20*pts[i][1],fmt=v=>(Math.abs(v)<.005?0:v).toFixed(2)
+let s='',line=(x,y,u,v,col='#7891a5',w=2)=>s+='<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+col+'" stroke-width="'+w+'"/>',label=(x,y,t)=>s+='<text x="'+x+'" y="'+y+'">'+t+'</text>'
+function arrow(x,y,v,col,w){line(x,y,x,v,col,w);for(let a of [-1,1])line(x,v,x+a*5,v+Math.sign(y-v)*9,col,w)}
+if(q){line(100,70,900,70);for(let x=100;x<=900;x+=25)arrow(x,70,115,'#7891a5',1.5);label(500,56,q+' kN/m')}
+for(let [x,p] of [[300,P],[700,R]])if(p){arrow(x,32,115,'#ad3923',4);label(x,23,p+' kN')}
+let scale=1/Math.max(1e-12,...U.map(Math.abs))
+rows.forEach(({i,j,t},r)=>{
+s+='<g><title>'+(r+1)+' '+t+' '+fmt(N[r])+' kN</title>'
+line(X(i),Y(i),X(j),Y(j),Math.abs(N[r])<.001?'#9aaab5':N[r]>0?'#136ac2':'#df6040',6);s+='</g>'
+if(def)line(X(i)+20*scale*U[2*i],Y(i)-20*scale*U[2*i+1],X(j)+20*scale*U[2*j],Y(j)-20*scale*U[2*j+1],'#009778',2)})
+pts.forEach((p,i)=>{s+='<circle cx="'+X(i)+'" cy="'+Y(i)+'" r="5" fill="white" stroke="#18334b" stroke-width="2"/>';label(X(i)+15,Y(i)+(i<9?20:-8),i+1)})
+for(let x of [100,900]){for(let a of [-14,14])line(x,226,x+a,245);line(x-15,245,x+15,245);label(x,279,'↑ '+fmt(re[x==100?1:17])+' kN')}
+label(900,258,'○ ○');line(100,303,900,303);for(let x=100;x<=900;x+=100)line(x,296,x,310);label(500,329,'8 × 5 m = 40 m');label(55,175,'5 m')
+el('plot').innerHTML=s
+let dy=U.filter((_,i)=>i%2)
+el('stats').innerHTML=[['총 하중',-sum(F)],['최대 인장',Math.max(...N)],['최대 압축',Math.min(...N)],['최대 하향 변위',-1000*Math.min(...dy)]].map(([t,v],i)=>'<article>'+t+'<strong>'+fmt(v)+(i==3?' mm':' kN')+'</strong></article>').join('')
+function table(id,heads,data){el(id).innerHTML=[heads,...data].map(r=>'<tr><td>'+r.join('</td><td>')+'</td></tr>').join('')}
+table('forces',['번호','종류','절점','길이 m','축력 kN'],rows.map(({i,j,t,L},r)=>[r+1,t,(i+1)+'–'+(j+1),fmt(L),fmt(N[r])]))
+table('nodes',['절점','x m','y m','Fy kN','ux mm','uy mm'],pts.map(([x,y],i)=>[i+1,x,y,fmt(F[2*i+1]),fmt(1000*U[2*i]),fmt(1000*U[2*i+1])]))
+}
+function save(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(model,null,2)]));a.download='truss40.json';a.click()}
+function update(){run(...['a','b','c'].map(i=>Math.max(0,+el(i).value)),el('d').checked)}
+document.oninput=update;update()
+</script></html>
+
