@@ -4,7 +4,7 @@
 <section><header><label>P₁ (kN) <input id=a type=number min=0 step=any value=100></label><label>P₂ (kN) <input id=b type=number min=0 step=any value=100></label><label>q (kN/m) <input id=c type=number min=0 step=any value=10></label><button onclick="save()">모델 JSON 저장</button></header>
 <svg id=plot viewBox="0 0 1000 340"></svg>
 <header><b style="color:#136ac2">━ 인장</b><b style="color:#df6040">━ 압축</b>━ 무력부재<label><input style="width:auto" id=d type=checkbox>변형도 (최대 1 m로 확대)</label><small>부재에 마우스를 올리면 축력이 표시됩니다.</small></header></section>
-<aside id=stats></aside><section><b>JIS G 3192　 /　 H형강</b><p>상·하현재　H-300×300×10×15　 A = 118.5 cm²<br>수직·사재　H-294×200×8×12　 A = 71.05 cm²</p>
+<aside id=stats></aside><section><b>전체 트러스 단면력 및 절점 변위</b><p>등분포하중을 상현재 절점에 나누어 적용했습니다. SFD와 BMD는 전체 트러스를 수직으로 절단한 단면의 합력과 모멘트입니다. 핀 접합 개별 부재의 전단력과 휨모멘트는 0입니다.</p><div style="overflow:auto"><svg id="charts" style="min-width:740px" viewBox="0 0 1000 755" role="img" aria-label="전체 전단력도, 휨모멘트도 및 상하현재 수직변위"></svg></div></section><section><b>JIS G 3192　 /　 H형강</b><p>상·하현재　H-300×300×10×15　 A = 118.5 cm²<br>수직·사재　H-294×200×8×12　 A = 71.05 cm²</p>
 핀 접합 · 좌측 핀 / 우측 수평 이동 롤러 · E = 200 GPa · 자중 제외<br>상현재의 등분포하중을 패널 양단에 절반씩 전달합니다. 국부 휨, 좌굴 및 접합부 강도는 검토하지 않습니다. 
 <a href="https://www.shapes.nipponsteel.com/product/spec-standard/">단면표</a></section>
 <section><details open><summary>부재 축력　+ 인장 / − 압축</summary><table id=forces></table></details></section>
@@ -15,6 +15,64 @@ for(let i=0;i<8;i++) for(let j of [0,9]) bars.push([i+j,i+j+1,j?'상현재':'하
 for(let i=0;i<9;i++)bars.push([i,i+9,'수직재',71.05])
 for(let i=0;i<8;i++)bars.push(i<4?[i+9,i+1,'사재',71.05]:[i,i+10,'사재',71.05])
 let model
+﻿function diagrams(F,U,re){
+ const shear=[],moment=[0],bottom=[],top=[]
+ let v=re[1]
+ for(let i=0;i<9;i++){
+   v+=F[19+2*i]
+   if(i<8){shear.push(v);moment.push(moment[i]+5*v)}
+   bottom.push(1000*U[2*i+1]);top.push(1000*U[19+2*i])
+ }
+ const x=i=>100+i*100,fmt=n=>Math.abs(n)<.005?'0':Number(n.toFixed(2)).toLocaleString('en-US')
+ let s='<rect width="1000" height="755" rx="16" fill="#ffffff"/>'
+ function txt(a,b,t,size=15,color='#324961',align='middle',bold=400){
+   s+='<text x="'+a+'" y="'+b+'" style="font:'+bold+' '+size+'px Arial, sans-serif;fill:'+color+';text-anchor:'+align+'">'+t+'</text>'
+ }
+ function line(a,b,c,d,color='#dae4ec',w=1,dash=''){
+   s+='<line x1="'+a+'" y1="'+b+'" x2="'+c+'" y2="'+d+'" stroke="'+color+'" stroke-width="'+w+'" stroke-dasharray="'+dash+'"/>'
+ }
+ function panel(y,title,note){
+   txt(36,y,title,20,'#153856','start',700);txt(956,y,note,15,'#49667a','end')
+   for(let i=0;i<=8;i++){line(x(i),y+22,x(i),y+172);txt(x(i),y+195,i*5+' m',14)}
+ }
+ panel(36,'01    SFD   /   전단력  (kN)','전체 단면 · 패널별 전단력')
+ let k=57/Math.max(1e-9,...shear.map(Math.abs)),z=133
+ line(78,z,922,z,'#607990');txt(61,z+5,'0')
+ shear.forEach((v,i)=>{
+   let h=z-k*v,c=v>=0?'#1266b0':'#c84a2c'
+   s+='<rect x="'+x(i)+'" y="'+Math.min(z,h)+'" width="100" height="'+Math.abs(k*v)+'" fill="'+c+'" opacity=".17"/>'
+   line(x(i),i?z-k*shear[i-1]:z,x(i),h,c,2)
+   line(x(i),h,x(i+1),h,c,3)
+   txt(x(i)+50,h+(v>=0?-9:18),fmt(v),16,c,'middle',700)
+ })
+ line(900,z-k*shear[7],900,z,'#c84a2c',2)
+ function curve(a,y,c,fill,labels){
+   const pts=a.map((n,i)=>x(i)+','+y(n)).join(' ')
+   if(fill)s+='<polygon points="100,'+y(0)+' '+pts+' 900,'+y(0)+'" fill="'+c+'" opacity=".11"/>'
+   s+='<polyline points="'+pts+'" fill="none" stroke="'+c+'" stroke-width="3"/>'
+   a.forEach((n,i)=>{
+     s+='<circle cx="'+x(i)+'" cy="'+y(n)+'" r="4" fill="'+c+'"/>'
+     if(labels)txt(x(i),y(n)+labels,fmt(n),15,c,'middle',700)
+   })
+ }
+ line(36,252,964,252)
+ panel(288,'02    BMD   /   휨모멘트  (kN·m)','전체 단면 · 정모멘트 위쪽')
+ line(78,450,922,450,'#607990')
+ const m=Math.max(1e-9,...moment)
+ curve(moment,n=>450-118*n/m,'#6351b9',true,-10)
+ line(36,507,964,507)
+ panel(543,'03    Displacement   /   수직변위  (mm)','● 하현재     ○ 상현재     /     아래쪽 음수')
+ const max=Math.max(1e-9,...bottom.concat(top).map(Math.abs)),y=n=>597-94*n/max
+ line(78,597,922,597,'#607990')
+ curve(bottom,y,'#007969',true,20)
+ top.forEach((n,i)=>{
+   s+='<circle cx="'+x(i)+'" cy="'+y(n)+'" r="3" fill="white" stroke="#173e60" stroke-width="1.6"/>'
+   txt(x(i),y(n)-11,fmt(n),15,'#173e60')
+ })
+ el('charts').innerHTML=s
+ return {shear,moment,top,bottom}
+}
+
 function run(P,R,q,def=false){
 const F=Array(36).fill(0),K=F.map(()=>F.slice())
 for(let i=0;i<9;i++)F[19+2*i]=-q*(i==0||i==8?2.5:5)-(i==2?P:i==6?R:0)
@@ -33,6 +91,7 @@ let N=rows.map(({k,h,m})=>k*sum(m.map((r,i)=>h[i]*U[r])))
 let err=Math.max(...re.map((v,i)=>Math.abs(v-(i==1?P*.75+R*.25+20*q:i==17?P*.25+R*.75+20*q:0))))
 if(err>1e-6)throw Error('equilibrium')
 model={units:'kN, m, cm2',E_kN_m2:2e8,points:pts,bars,indexBase:0,fixedDOF:[0,1,17],loads:{P,R,q},F,U,N,re}
+diagrams(F,U,re)
 let X=i=>100+20*pts[i][0],Y=i=>220-20*pts[i][1],fmt=v=>(Math.abs(v)<.005?0:v).toFixed(2)
 let s='',line=(x,y,u,v,col='#7891a5',w=2)=>s+='<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+col+'" stroke-width="'+w+'"/>',label=(x,y,t)=>s+='<text x="'+x+'" y="'+y+'">'+t+'</text>'
 function arrow(x,y,v,col,w){line(x,y,x,v,col,w);for(let a of [-1,1])line(x,v,x+a*5,v+Math.sign(y-v)*9,col,w)}
