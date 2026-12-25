@@ -24,9 +24,9 @@
 <div id="msg" role="alert"></div>
 <input id="slider" aria-label="구간 내 위치" type="range" min="0" max="40" step="any" value="20">
 <div id="readout" aria-live="polite"></div>
-<small>왼쪽 지점 기준입니다. 그래프를 클릭하거나 가로로 드래그하세요. 절점에서 전단력은 좌측 / 우측 순서이며, 절점 사이 변위는 선형 보간값입니다.</small>
+<small>왼쪽 지점 기준입니다. 그래프 위에 마우스를 올리세요. 터치 화면에서는 가로로 드래그하세요. 절점에서 전단력은 좌측 / 우측 순서이며, 절점 사이 변위는 선형 보간값입니다.</small>
 </div>
-<div style="overflow:auto"><svg id="charts" style="min-width:740px" viewBox="0 0 1000 755" role="img" aria-label="전체 전단력도, 휨모멘트도 및 상하현재 수직변위"></svg></div><details><summary>구간별 수치표 · 조회 간격 설정</summary><label>간격 (m) <input id="stepSize" type="number" min="0" step="any" value="1"></label> <small>위치 버튼을 누르면 그래프에서 확인할 수 있습니다.</small><div id="sample"></div></details></section><section><b>JIS G 3192　 /　 H형강</b><p>상·하현재　H-300×300×10×15　 A = 118.5 cm²<br>수직·사재　H-294×200×8×12　 A = 71.05 cm²</p>
+<div style="overflow:auto"><div hidden id="hoverInfo" style="position:fixed;pointer-events:none;z-index:99;background:#102d44;color:white;padding:10px 15px;border-radius:10px;box-shadow:0 4px 18px #1234;font-size:14px;font-variant-numeric:tabular-nums"></div><svg id="charts" style="min-width:740px" viewBox="0 0 1000 755" role="img" aria-label="전체 전단력도, 휨모멘트도 및 상하현재 수직변위"></svg></div><details><summary>구간별 수치표 · 조회 간격 설정</summary><label>간격 (m) <input id="stepSize" type="number" min="0" step="any" value="1"></label> <small>위치 버튼을 누르면 그래프에서 확인할 수 있습니다.</small><div id="sample"></div></details></section><section><b>JIS G 3192　 /　 H형강</b><p>상·하현재　H-300×300×10×15　 A = 118.5 cm²<br>수직·사재　H-294×200×8×12　 A = 71.05 cm²</p>
 핀 접합 · 좌측 핀 / 우측 수평 이동 롤러 · E = 200 GPa · 자중 제외<br>상현재의 등분포하중을 패널 양단에 절반씩 전달합니다. 국부 휨, 좌굴 및 접합부 강도는 검토하지 않습니다. 
 <a href="https://www.shapes.nipponsteel.com/product/spec-standard/">단면표</a></section>
 <section><details open><summary>부재 축력　+ 인장 / − 압축</summary><table id=forces></table></details></section>
@@ -163,7 +163,20 @@ function pointer(e){
  pick(((e.clientX-box.left)/box.width*1000-100)/800)
 }
 el('charts').onpointerdown=e=>{el('charts').setPointerCapture(e.pointerId);pointer(e)}
-el('charts').onpointermove=e=>{if(el('charts').hasPointerCapture(e.pointerId)&&e.buttons)pointer(e)}
+
+const tip=el('hoverInfo')
+el('charts').onpointermove=e=>{
+ if(e.pointerType!=='mouse'&&!e.buttons)return
+ pointer(e)
+ if(e.pointerType!=='mouse')return
+ const [l,r,m,u,b]=values(at).map(labelNum)
+ tip.innerHTML='<strong style="color:#86ecdb">x = '+at+' m</strong>전단력 좌 / 우　'+l+' / '+r+' kN<br>휨모멘트　'+m+' kN·m<br>상현재　'+u+' mm<br>하현재　'+b+' mm'
+ tip.hidden=false
+ tip.style.left=Math.max(4,e.clientX+tip.offsetWidth+20>innerWidth?e.clientX-tip.offsetWidth-16:e.clientX+16)+'px'
+ tip.style.top=Math.max(4,Math.min(innerHeight-tip.offsetHeight-8,e.clientY+12))+'px'
+}
+el('charts').onpointerleave=()=>{tip.hidden=true}
+
 
 function run(P,R,q,def=false){
 const F=Array(36).fill(0),K=F.map(()=>F.slice())
